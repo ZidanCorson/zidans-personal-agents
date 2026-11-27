@@ -1,0 +1,4 @@
+.DS_Store
+__pycache__/
+# lists personal filenames; local undo record only
+moves.log

@@ -1,0 +1,34 @@
+#!/bin/bash
+# One place to manage every agent in this folder.
+#   agents              status of every agent
+#   agents install      (re)load every agent's schedule; run after adding or editing an agent
+#   agents run NAME     run one now
+#   agents logs NAME    show its recent log
+#   agents stop NAME    remove its schedule
+# Convention for a new agent NAME: put it in agents/NAME/ with a com.user.NAME.plist (copy an existing one)
+# whose log is ~/Library/Logs/NAME.log, then run `agents install`.
+set -euo pipefail
+cd "$(dirname "$0")"
+U=$(id -u)
+
+case "${1:-status}" in
+  status)
+    for p in */com.user.*.plist; do
+      name=$(dirname "$p")
+      line=$(launchctl list | awk -v l="com.user.$name" '$3 == l')
+      code=${line:+exit $(awk '{print $2}' <<<"$line")}
+      last=$(grep -E '^[0-9]{4}-' ~/Library/Logs/"$name".log 2>/dev/null | tail -1 || true)
+      printf "%-16s %-12s last run: %s\n" "$name" "${code:-NOT LOADED}" "${last:-never}"
+    done ;;
+  install)
+    for p in */com.user.*.plist; do
+      label=$(basename "$p" .plist)
+      launchctl bootout gui/$U/"$label" 2>/dev/null || true
+      cp "$p" ~/Library/LaunchAgents/
+      launchctl bootstrap gui/$U ~/Library/LaunchAgents/"$label".plist && echo "loaded $label"
+    done ;;
+  run)  launchctl kickstart gui/$U/com.user."$2" && echo "started $2 (see: agents logs $2)" ;;
+  logs) tail -n "${3:-30}" ~/Library/Logs/"$2".log ;;
+  stop) launchctl bootout gui/$U/com.user."$2"; rm -f ~/Library/LaunchAgents/com.user."$2".plist; echo "stopped $2" ;;
+  *)    sed -n '2,9p' "$0"; exit 1 ;;
+esac
